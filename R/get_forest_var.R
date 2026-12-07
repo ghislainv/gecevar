@@ -177,6 +177,7 @@ get_forest_var <- function(extent_latlon, extent_proj, EPSG,
 
   if (rm_download) {
     unlink(file.path(destination, "data_raw", "dist_forest"), recursive=TRUE)
+    unlink(file.path(destination, "data_raw", "forest_var"), recursive=TRUE)
   }
 
   # Return absolute path of .tif
