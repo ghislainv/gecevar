@@ -76,7 +76,8 @@ Imports:
   utils,
   sf,
   geojsonsf,
-  jsonlite
+  jsonlite,
+  gdalraster
 Depends: 
   R (>= 3.5.0)
 Config/testthat/edition: 3

@@ -47,6 +47,7 @@
 #' @importFrom glue glue
 #' @importFrom utils download.file unzip
 #' @importFrom RCurl url.exists
+#' @importFrom gdalraster vsi_curl_clear_cache
 #' @import sf
 #' @import osmextract
 #' @import RCurl
@@ -57,8 +58,8 @@
 #' @export
 
 get_soil_grid <- function(extent_latlon, extent_proj, EPSG,
-                              country_name, destination, resol=1000,
-                              rm_download=FALSE) {
+                          country_name, destination, resol=1000,
+                          rm_download=FALSE) {
 
   # Round extent_latlon to nearest degree
   extent_latlon_1d <- c(floor(extent_latlon["lonmin"]), floor(extent_latlon["latmin"]),
@@ -100,44 +101,46 @@ get_soil_grid <- function(extent_latlon, extent_proj, EPSG,
   var_names <- c("clay", "sand", "silt")
   layers <- c("0-5", "5-15", "15-30", "30-60", "60-100")
 
-for (v in var_names){
-  # dl + crop to target extent
-  for (i in layers){
-    ifile <- glue::glue("/vsicurl/{sg_url}", "{v}/",
-                        paste0(v, "_", i, "cm_mean.vrt"))
-    ofile <- file.path(destination, "data_raw", "soilgrids250_v2_0", "temp",
-                       paste0(v, "_", i,".tif"))
-    gdal_utils_translate(ifile, ofile, extent_gdal_translate)
+  for (v in var_names){
+
+    # dl + crop to target extent
+    for (i in layers){
+      ifile <- glue::glue("/vsicurl/{sg_url}", "{v}/",
+                          paste0(v, "_", i, "cm_mean.vrt"))
+      ofile <- file.path(destination, "data_raw", "soilgrids250_v2_0", "temp",
+                         paste0(v, "_", i,".tif"))
+      gdal_utils_translate(ifile, ofile, extent_gdal_translate)
+      gdalraster::vsi_curl_clear_cache()
     }
 
-  # stack all layers in one raster
-  raster_all_layers <- terra::rast(file.path(destination, "data_raw",
-                                             "soilgrids250_v2_0", "temp",
-                                             paste0(v, "_", layers[1],".tif")))
-  for (i in layers[-1]){
-  raster_all_layers <- c(raster_all_layers,
-                         terra::rast(file.path(destination, "data_raw", "soilgrids250_v2_0",
-                                               "temp", paste0(v, "_", i,".tif"))))
-  }
+    # stack all layers in one raster
+    raster_all_layers <- terra::rast(file.path(destination, "data_raw",
+                                               "soilgrids250_v2_0", "temp",
+                                               paste0(v, "_", layers[1],".tif")))
+    for (i in layers[-1]){
+      raster_all_layers <- c(raster_all_layers,
+                             terra::rast(file.path(destination, "data_raw", "soilgrids250_v2_0",
+                                                   "temp", paste0(v, "_", i,".tif"))))
+    }
 
-  # compute weighted mean
-  size_layers <- c(5, 10, 15, 30, 40)
-  ifile <- file.path(destination, "data_raw", "soilgrids250_v2_0", "temp",
-                     paste0(v, "_fullprof.tif"))
-  raster_fullprof <- terra::weighted.mean(raster_all_layers, size_layers,
-                                          filename=ifile, overwrite=TRUE)
+    # compute weighted mean
+    size_layers <- c(5, 10, 15, 30, 40)
+    ifile <- file.path(destination, "data_raw", "soilgrids250_v2_0", "temp",
+                       paste0(v, "_fullprof.tif"))
+    raster_fullprof <- terra::weighted.mean(raster_all_layers, size_layers,
+                                            filename=ifile, overwrite=TRUE)
 
-  # to target resolution
-  ofile <- file.path(destination, "data_raw", "soilgrids250_v2_0",
-                     paste0(v, "_res.tif"))
-  opts <- glue("-tr {resol} {resol} -te {extent_proj_string} ",
-               "-s_srs {proj_vrt_init} -t_srs {proj_t} -overwrite ",
-               "-r bilinear -dstnodata {nodata_Int16} ",
-               "-ot Int16 -of GTiff -co COMPRESS=LZW -co PREDICTOR=2")
-  sf::gdal_utils(util="warp", source=ifile, destination=ofile,
-                 options=unlist(strsplit(opts, " ")),
-                 quiet=TRUE)
-}# progress bar eventuellement
+    # to target resolution
+    ofile <- file.path(destination, "data_raw", "soilgrids250_v2_0",
+                       paste0(v, "_res.tif"))
+    opts <- glue("-tr {resol} {resol} -te {extent_proj_string} ",
+                 "-s_srs {proj_vrt_init} -t_srs {proj_t} -overwrite ",
+                 "-r bilinear -dstnodata {nodata_Int16} ",
+                 "-ot Int16 -of GTiff -co COMPRESS=LZW -co PREDICTOR=2")
+    sf::gdal_utils(util="warp", source=ifile, destination=ofile,
+                   options=unlist(strsplit(opts, " ")),
+                   quiet=TRUE)
+  }# progress bar eventuellement
 
   ##==============================
   ##
